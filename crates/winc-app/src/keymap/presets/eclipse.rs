@@ -137,7 +137,6 @@ pub(in crate::keymap) const ECLIPSE: &[PresetRow] = &[
     // 排在提示之前：日志中的 F2 编辑提交说明，其余位置显示提示。
     row(GitRewordCommit, Editor, &["f2"], &["f2"]),
     row(LspHover, Editor, &["f2"], &["f2"]),
-    row(LspComplete, Editor, &["ctrl+space"], &["ctrl+space"]),
     row(LspCodeActions, Editor, &["cmd+1"], &["ctrl+1"]),
     row(LspRename, Editor, &["alt+cmd+r"], &["shift+alt+r"]),
     // 「下一处、上一处标注」：差异中是改动，其余位置是问题。macOS 上 `⌘,` 是设置。

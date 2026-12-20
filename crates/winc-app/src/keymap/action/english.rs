@@ -278,7 +278,7 @@ impl Action {
             LspNextProblem => "Go to Next Problem",
             LspPreviousProblem => "Go to Previous Problem",
             LspHover => "Show Language Server Hover",
-            LspComplete => "Trigger Language Server Completion",
+            LspComplete => "Trigger Suggestions",
             LspCodeActions => "Show Code Actions",
             LspRename => "Rename Symbol",
             NextDifference => "Go to Next Difference",

@@ -2,6 +2,7 @@ use winc_core::{Change, EditKind, Selection, Transaction};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 use super::*;
+use crate::keymap::{Os, parse_spec};
 
 fn editor(text: &str) -> App {
     let mut app = blank_app(false);
@@ -97,6 +98,18 @@ fn tab_expands_before_suggestions_and_indents_after_escape() {
     app.store.config_path = Some(dir.join("config.json"));
     app.config.plugins_enabled = Some(true);
     app.receive_plugins(None);
+    let key = if Os::CURRENT == Os::Mac {
+        "cmd+i"
+    } else {
+        "ctrl+i"
+    };
+    let (suggest, _) = parse_spec(key).unwrap();
+    // 没有输入前缀，也没有配置语言服务器时，快捷键仍能列出当前语言的片段。
+    assert!(app.on_shortcut(suggest));
+    assert_eq!(app.preview.markdown.suggest.hits.len(), 2);
+    paint(&mut app);
+    assert!(app.suggest_key(&Key::Named(NamedKey::Escape)));
+
     app.lsp_feature_tick(std::time::Instant::now());
     app.run(Command::Insert("clg".into()));
     app.lsp_feature_tick(std::time::Instant::now());
@@ -108,7 +121,7 @@ fn tab_expands_before_suggestions_and_indents_after_escape() {
     app.run(Command::Undo);
     assert_eq!(text(&app), "clg");
 
-    app.show_lsp_completion();
+    assert!(app.on_shortcut(suggest));
     paint(&mut app);
     assert!(app.suggest_key(&Key::Named(NamedKey::Escape)));
     app.press_editor_key(NamedKey::Tab);

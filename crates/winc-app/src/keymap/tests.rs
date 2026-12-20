@@ -2,6 +2,33 @@
 
 use super::*;
 
+/// 各方案都可以在编辑区手动显示补全；Markdown 的斜体优先，终端保留自己的按键处理。
+#[test]
+fn trigger_suggestions_shortcuts_preserve_markdown_and_terminal_keys() {
+    for preset in Preset::ALL {
+        for (os, key) in [
+            (Os::Mac, "cmd+i"),
+            (Os::Windows, "ctrl+i"),
+            (Os::Linux, "ctrl+i"),
+        ] {
+            let table = preset.bindings(os);
+            let (stroke, _) = parse_spec(key).unwrap();
+            let completion = Lookup::Run(vec![Action::LspComplete]);
+            assert_eq!(lookup(&table, stroke, None, Context::Editor), completion);
+            assert_eq!(
+                lookup(&table, stroke, None, Context::Markdown),
+                Lookup::Run(vec![Action::MarkdownItalic, Action::LspComplete])
+            );
+            assert_eq!(
+                lookup(&table, stroke, None, Context::Terminal),
+                Lookup::None
+            );
+            let (space, _) = parse_spec("ctrl+space").unwrap();
+            assert_eq!(lookup(&table, space, None, Context::Markdown), completion);
+        }
+    }
+}
+
 /// `keyboard.shortcuts` 中插件目标的三种写法：插件命令、命名片段和对话框。写法不对的目标单独报告。
 /// 插件目标的条目不进入键位表，改动其他命令时原样写回，只在设置中改动它时才重写。
 #[test]

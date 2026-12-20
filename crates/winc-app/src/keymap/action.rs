@@ -386,7 +386,7 @@ pub enum Action {
     LspPreviousProblem,
     /// 显示光标处的语言服务器说明。
     LspHover,
-    /// 请求语言服务器补全。
+    /// 在光标处显示建议和代码片段。
     LspComplete,
     /// 显示光标处的代码操作。
     LspCodeActions,
