@@ -1,8 +1,8 @@
 use winc_core::{Change, EditKind, Selection, Transaction};
+use winc_keymap::{Os, parse_spec};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 use super::*;
-use crate::keymap::{Os, parse_spec};
 
 fn editor(text: &str) -> App {
     let mut app = blank_app(false);

@@ -239,7 +239,7 @@ impl App {
                 skip_menu(self.editor.languages(), &self.settings.listed.format)
             }
             MenuTarget::Locale => locale_menu(),
-            MenuTarget::NamedTheme(dark) => (0..self.themes.list(*dark).len())
+            MenuTarget::NamedTheme(dark) => (0..self.appearance.themes.list(*dark).len())
                 .map(|i| MenuEntry::Item(MenuCommand::NamedTheme(*dark, i), true))
                 .collect(),
             MenuTarget::Whitespace => whitespace_menu(),
@@ -268,7 +268,7 @@ impl App {
             MenuTarget::SearchStyle => (0..winc_config::SearchStyle::ALL.len())
                 .map(|i| MenuEntry::Item(MenuCommand::SearchStyle(i), true))
                 .collect(),
-            MenuTarget::OpenFolderIn => (0..crate::layout::OPEN_FOLDER_CHOICES.len())
+            MenuTarget::OpenFolderIn => (0..winc_layout::OPEN_FOLDER_CHOICES.len())
                 .map(|i| MenuEntry::Item(MenuCommand::OpenFolderIn(i), true))
                 .collect(),
             MenuTarget::DropFolder => (0..winc_config::FolderDrop::ALL.len())
@@ -862,7 +862,13 @@ impl App {
                 false,
             ),
             MenuTarget::ReadOnly(id) => {
-                let own = self.editor.document(*id).is_some_and(|doc| doc.is_locked());
+                let own = self.editor.document(*id).is_some_and(|doc| {
+                    if doc.preview_lockable() {
+                        doc.is_preview_locked()
+                    } else {
+                        doc.is_locked()
+                    }
+                });
                 read_only_menu(own, self.editor.all_locked())
             }
             MenuTarget::Keymap => {
@@ -1409,7 +1415,7 @@ impl App {
 
     /// 文件树工具栏「⋯」的菜单：列出收起的各个工具，按工具栏中的顺序排列。
     pub(super) fn tree_tools_menu(&self) -> Vec<MenuEntry> {
-        crate::layout::folded_tools(self.hits.tree_tools.len())
+        winc_layout::folded_tools(self.hits.tree_tools.len())
             .iter()
             .map(|&tool| {
                 let command = match tool {

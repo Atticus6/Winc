@@ -2,7 +2,7 @@
 //!
 //! 各项功能的方法按主题分在子模块里：子模块只读取和修改 `App` 的字段，不持有自己的长期状态；
 //! `view/` 读取这些状态绘制一帧。事件从 `winit` 的事件循环进入，经 `keyboard`、`mouse` 转成
-//! [`Action`](crate::keymap::Action)，或直接修改状态。
+//! [`Action`](winc_keymap::Action)，或直接修改状态。
 
 pub(crate) mod animation;
 pub(crate) mod diff;
@@ -102,8 +102,7 @@ pub(crate) use workspace::outline::{
 };
 pub use workspace::outline::{OutlineKind, OutlineState, OutlineTarget};
 pub use workspace::picker::{
-    PICKER_ICON_X, PICKER_MAX_ROWS, PICKER_PAD, PICKER_ROW, PICKER_TEXT_X, PLACES_FOOTER,
-    PlacesGhost,
+    PICKER_ICON_X, PICKER_MAX_ROWS, PICKER_PAD, PICKER_ROW, PICKER_TEXT_X, PlacesGhost,
 };
 pub use workspace::recent::RecentChange;
 pub(crate) use workspace::recent::{Parent, Recent, parents, recent_host};
@@ -143,13 +142,13 @@ use winc_config::{Config, Session, State, ThemeChoice, resolve_font_list};
 
 use crate::bench::{Bench, Next};
 use crate::field::{TextField, Unit};
-use crate::layout::{
+use crate::view;
+use winc_layout::{
     Layout, PanelButton, RowAction, Scrollbar, SearchButton, Setting, SettingControl,
     SettingsLayout, SettingsPage, SettingsPart, SidebarView, THEME_CHOICES, TreeTool,
     editor_content_height, scroll_to_show,
 };
-use crate::theme::*;
-use crate::view;
+use winc_theme::*;
 
 /// 交给逐个执行的线程的一个任务（见 [`App::spawn_ordered_then`]）。
 type OrderedTask = Box<dyn FnOnce() + Send>;
@@ -945,13 +944,10 @@ pub struct App {
     pub config: Config,
     /// 本窗口的插件状态，模块关闭时为空。
     pub(crate) plugins: Option<Box<plugins::Plugins>>,
-    pub(crate) plugin_command_runs: plugins::save_commands::SaveCommands,
-    /// 插件机密设置是否已保存的缓存。
-    pub(crate) plugin_secrets: plugins::secrets::SecretCache,
+    /// 插件命令运行记录与机密缓存。
+    pub(crate) plugin_runtime: plugins::PluginRuntime,
     /// 配置与状态文件的写回：文件的路径、配置文件当前的内容和配置的版本号。
     pub(crate) store: settings::Store,
-    /// 配置中的主题选择；`Auto` 时跟随系统外观。
-    pub theme_choice: ThemeChoice,
     /// 最近打开的目录和各目录的现场。
     pub state: State,
     /// 未保存内容的备份，用于退出后恢复。
@@ -962,10 +958,8 @@ pub struct App {
     pub opened_terminal: Option<PathBuf>,
 
     // 外观
-    /// 同一进程内各窗口共享的主题列表。
-    pub(crate) themes: Arc<Themes>,
-    /// 最近一次在本窗口修改主题文件后重新读取目录的时刻。
-    pub(crate) themes_edited_at: Option<Instant>,
+    /// 主题选择、共享主题列表与背景图状态。
+    pub(crate) appearance: lifecycle::appearance::AppearanceState,
     /// 当前主题的颜色。
     pub palette: Arc<Palette>,
     /// 界面字体和等宽字体的字体、字号。
@@ -978,8 +972,8 @@ pub struct App {
     pub focus: Focus,
     /// 鼠标与修饰键的状态：位置、悬停与拖动的目标、按下时所在的控件。
     pub(crate) pointer: input::Pointer,
-    /// 当前的触摸接触点与正在识别的触摸手势。
-    touch: input::touch::TouchState,
+    /// 触摸手势、两段组合键与连按修饰键的状态。
+    pub(crate) input: input::InputState,
     /// 系统窗口及其状态。
     pub window: lifecycle::window::WindowState,
 
@@ -1010,8 +1004,6 @@ pub struct App {
     pub(crate) motion: animation::Motions,
     /// 更新日志的状态：待显示的更新提示、所在的标签和要显示的版本范围。
     pub(crate) release_notes: release_notes::ReleaseNotes,
-    /// 窗口背景图的状态。
-    pub(crate) wallpaper: lifecycle::wallpaper::WallpaperState,
     /// 状态栏键路径的缓存与扫描记录。
     pub key_path: status::breadcrumb::KeyPath,
     /// 侧栏及其中的面板：文件树、搜索、大纲，以及文件树中的重命名和拖入。
@@ -1048,10 +1040,6 @@ pub struct App {
     pub(crate) disk: workspace::DiskState,
     /// 本窗口最近关闭的标签、最近切换到的文件和最近使用的命令。
     pub(crate) history: workspace::History,
-    /// 两段组合键（如 `⌘K ⌘S`）的第一段，正在等待第二段。
-    pub(crate) pending_chord: Option<input::keyboard::PendingChord>,
-    /// 单按修饰键的状态，用于连按两下修饰键的快捷键。
-    pub(crate) taps: input::tap::Taps,
     /// 「首次设置」中快捷键一页的状态。
     pub(crate) setup: setup::SetupKeys,
 
