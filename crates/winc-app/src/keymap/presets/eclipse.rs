@@ -137,6 +137,8 @@ pub(in crate::keymap) const ECLIPSE: &[PresetRow] = &[
     // 排在提示之前：日志中的 F2 编辑提交说明，其余位置显示提示。
     row(GitRewordCommit, Editor, &["f2"], &["f2"]),
     row(LspHover, Editor, &["f2"], &["f2"]),
+    // Eclipse 不继承已被本表占用的键，因此这里显式保留 Markdown 的斜体优先级。
+    row(MarkdownItalic, Markdown, &["cmd+i"], &["ctrl+i"]),
     // 保留 Eclipse 的 Ctrl+Space，另提供与其他方案一致的补全快捷键。
     row(
         LspComplete,
