@@ -160,13 +160,6 @@ use When::*;
 /// 预览的显示方式在 Windows、Linux 上用 `Shift+Alt`：Windows 把 `AltGr` 当作 `Ctrl+Alt`，
 /// 不少键盘布局用 `AltGr` 加数字输入 `~`、`^` 等字符。
 pub(super) const COMMON: &[PresetRow] = &[
-    // 补全同时显示语言服务器建议和代码片段。Markdown 的斜体绑定范围更窄，仍可用 Ctrl+Space 补全。
-    row(
-        LspComplete,
-        Editor,
-        &["cmd+i", "ctrl+space"],
-        &["ctrl+i", "ctrl+space"],
-    ),
     row(ShowPreviewSource, Editor, &["alt+cmd+1"], &["shift+alt+1"]),
     row(ShowPreviewSplit, Editor, &["alt+cmd+2"], &["shift+alt+2"]),
     row(ShowPreviewOnly, Editor, &["alt+cmd+3"], &["shift+alt+3"]),
@@ -492,6 +485,12 @@ pub(super) const IDEA: &[PresetRow] = &[
     ),
     row(HighlightWord, Editor, &["shift+cmd+f7"], &["ctrl+shift+f7"]),
     row(LspHover, Editor, &["f1", "ctrl+j"], &["ctrl+q"]),
+    row(
+        LspComplete,
+        Editor,
+        &["ctrl+space", "cmd+i"],
+        &["ctrl+space", "ctrl+i"],
+    ),
     row(NextDifference, Editor, &["f7"], &["f7"]),
     row(PreviousDifference, Editor, &["shift+f7"], &["shift+f7"]),
     row(DiffOpenSource, Editor, &["cmd+down"], &["f4"]),
@@ -926,6 +925,12 @@ pub(super) const VSCODE: &[PresetRow] = &[
     row(LspNextProblem, Editor, &["f8"], &["f8"]),
     row(LspPreviousProblem, Editor, &["shift+f8"], &["shift+f8"]),
     row(LspHover, Editor, &["cmd+k cmd+i"], &["ctrl+k ctrl+i"]),
+    row(
+        LspComplete,
+        Editor,
+        &["ctrl+space", "cmd+i"],
+        &["ctrl+space", "ctrl+i"],
+    ),
     row(NextDifference, Editor, &["f7", "alt+f5"], &["f7", "alt+f5"]),
     row(
         PreviousDifference,
