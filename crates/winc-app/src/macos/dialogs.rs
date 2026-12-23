@@ -452,8 +452,96 @@ pub(super) unsafe fn add_separator(menu: &AnyObject) {
     }
 }
 
+/// 系统菜单外框上沿到 `popUpMenuPositioningItem:atLocation:inView:` 定位点的距离（点）。
+///
+/// 定位点是菜单内容（第一行）的左上角，外框在其上方还留有内边距；实测为 5 点，与窗口内自绘
+/// 菜单的顶部留白一致。
+const MENU_FRAME_TOP: f64 = 5.0;
+
+/// 计算菜单位置时与屏幕可见区域上下边缘保留的安全间距（点）。
+///
+/// `AppKit` 把菜单限制在屏幕可见区域内时还会留少量空隙；按这个间距放下整张菜单，系统就不会
+/// 再把高度压缩成几行并加上滚动箭头。留得比系统稍大，不同系统版本的空隙变化也不会触发折叠。
+const MENU_SCREEN_MARGIN: f64 = 8.0;
+
+/// 返回菜单内容的纵坐标，使高 `height` 的菜单完整显示在 `visible` 内。
+///
+/// `anchor` 与返回值都是 `AppKit` 屏幕坐标（左下角为原点，向上为正）中的定位点纵坐标。菜单
+/// 优先放在定位点下方；下方放不下时翻到上方，让底边贴着原位置；两侧都放不下时停在能完整显示
+/// 的位置，比可见区域还高时贴住可见区域顶部，由系统按可用高度压缩并显示滚动箭头。
+///
+/// `visible` 通常来自 `NSScreen.visibleFrame`，已经去掉菜单栏和程序坞。
+fn menu_anchor_y(anchor: f64, height: f64, visible: CGRect) -> f64 {
+    let bottom = visible.origin.y + MENU_SCREEN_MARGIN;
+    let top = visible.origin.y + visible.size.height - MENU_SCREEN_MARGIN;
+    // 在 `y` 处弹出时菜单外框占据 `[y + MENU_FRAME_TOP - height, y + MENU_FRAME_TOP]`。
+    let fits = |y: f64| {
+        let edge = y + MENU_FRAME_TOP;
+        edge - height >= bottom && edge <= top
+    };
+    if fits(anchor) {
+        return anchor;
+    }
+    // 翻到上方：菜单底边落在原定位点，相当于把定位点抬高一个菜单高度。
+    let above = anchor + height;
+    if fits(above) {
+        return above;
+    }
+    if height <= top - bottom {
+        // 整张菜单放得下，只是贴着边缘：平移到刚好完整显示的位置。
+        let least = bottom + height - MENU_FRAME_TOP;
+        let most = top - MENU_FRAME_TOP;
+        above.clamp(least, most)
+    } else {
+        // 菜单比可见区域还高：贴着可见区域顶部，由系统按可用高度显示并可滚动。
+        top - MENU_FRAME_TOP
+    }
+}
+
+/// 返回屏幕坐标 `point` 所在屏幕的可见区域（`AppKit` 屏幕坐标，左下角为原点）。
+///
+/// 找不到包含该点的屏幕时退回窗口所在的屏幕，再退回主屏幕；都取不到时返回 `None`，调用方保持
+/// 系统默认位置。
+///
+/// # Safety
+///
+/// `ns_window` 必须是主线程上有效的 `NSWindow`，`point` 必须是屏幕坐标。
+unsafe fn screen_visible_frame(point: CGPoint, ns_window: *mut AnyObject) -> Option<CGRect> {
+    // SAFETY: `NSScreen` 的公开类方法和属性；在主线程调用，返回的对象在调用期间有效。
+    unsafe {
+        let screens: *mut AnyObject = msg_send![class!(NSScreen), screens];
+        if !screens.is_null() {
+            let count: usize = msg_send![screens, count];
+            for i in 0..count {
+                let screen: *mut AnyObject = msg_send![screens, objectAtIndex: i];
+                if screen.is_null() {
+                    continue;
+                }
+                let frame: CGRect = msg_send![screen, frame];
+                if point.x >= frame.origin.x
+                    && point.x < frame.origin.x + frame.size.width
+                    && point.y >= frame.origin.y
+                    && point.y < frame.origin.y + frame.size.height
+                {
+                    return Some(msg_send![screen, visibleFrame]);
+                }
+            }
+        }
+        let screen: *mut AnyObject = msg_send![ns_window, screen];
+        if !screen.is_null() {
+            return Some(msg_send![screen, visibleFrame]);
+        }
+        let screen: *mut AnyObject = msg_send![class!(NSScreen), mainScreen];
+        if !screen.is_null() {
+            return Some(msg_send![screen, visibleFrame]);
+        }
+        None
+    }
+}
+
 /// 在下一轮主运行循环中于窗口的 `at`（逻辑坐标，左上角为原点）处弹出菜单：`positioning` 项的
-/// 左上角对准 `at`，为 `None` 时对准菜单的左上角；菜单关闭后在主线程调用 `on_close`。
+/// 左上角对准 `at`，为 `None` 时对准菜单的左上角；没有 `positioning` 项时调整纵坐标，让整张
+/// 菜单落在屏幕可见区域内，下方放不下时向上展开；菜单关闭后在主线程调用 `on_close`。
 ///
 /// 不在 `winit` 事件回调内同步进入 `NSMenu` 的嵌套运行循环：菜单跟踪期间 `AppKit` 派发延迟
 /// 手势或运行循环块时，如果外层 `winit` 事件回调尚未返回，会重入 `winit` 的事件处理器并崩溃。
@@ -497,6 +585,17 @@ pub(super) unsafe fn pop_up(
                     ns_window,
                     convertPointToScreen: window_point
                 ];
+                // 菜单锚在光标（或按钮）处时，系统在下方放不下会把菜单压在屏幕底边并折叠成几行，
+                // 而不是自动翻到上方；普通菜单按完整高度选好向上还是向下，再交给系统弹出。
+                let screen_point = if positioning.is_none() {
+                    let size: CGSize = msg_send![&*menu, size];
+                    screen_visible_frame(screen_point, ns_window).map_or(screen_point, |visible| {
+                        let y = menu_anchor_y(screen_point.y, size.height, visible);
+                        CGPoint::new(screen_point.x, y)
+                    })
+                } else {
+                    screen_point
+                };
                 // `inView: nil` 不继承窗口外观：弹出期间临时同步 `NSApp` 外观为窗口外观，
                 // 避免系统浅色而 Winc 强制深色（或反之）时右键菜单与窗口配色割裂，关闭后还原。
                 let ns_app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
@@ -706,3 +805,6 @@ pub fn key_equivalent(stroke: winc_keymap::Stroke) -> Option<(String, usize)> {
     }
     Some((key.to_string(), mods))
 }
+
+#[cfg(test)]
+mod tests;
